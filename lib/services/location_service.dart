@@ -1,17 +1,16 @@
 // ============================================================
-// services/location_service.dart - Localisation GPS réelle
+// services/location_service.dart - Compatible geolocator ^12
 // ============================================================
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
-/// Résultat de la localisation
 class ResultatLocalisation {
   final double latitude;
   final double longitude;
-  final double precision; // en mètres
-  final bool estReelle; // true = GPS réel, false = position par défaut
+  final double precision;
+  final bool estReelle;
 
   ResultatLocalisation({
     required this.latitude,
@@ -21,82 +20,64 @@ class ResultatLocalisation {
   });
 }
 
-/// Service de géolocalisation GPS réelle
 class LocationService {
-
-  // Position par défaut : Avenue Mohammed V, Rabat
-  static const double _latDefaut = 34.0209;
+  static const double _latDefaut = 34.0209; // Rabat centre
   static const double _lngDefaut = -6.8343;
 
-  // Stream pour les mises à jour continues de position
   static StreamSubscription<Position>? _streamPosition;
   static Function(ResultatLocalisation)? _onPositionUpdate;
 
-  // ── Obtenir la position actuelle ────────────────────────────
+  // ── Position actuelle ───────────────────────────────────────
   static Future<ResultatLocalisation> obtenirPosition() async {
-    // Sur le web (Chrome), geolocator utilise l'API du navigateur
     try {
-      // Vérifier si le service GPS est activé
       final serviceActif = await Geolocator.isLocationServiceEnabled();
-      if (!serviceActif) {
-        debugPrint('⚠️ GPS désactivé — utilisation position Rabat');
-        return _positionDefaut();
-      }
+      if (!serviceActif) return _positionDefaut();
 
-      // Vérifier et demander les permissions
       final permission = await _verifierPermissions();
-      if (!permission) {
-        debugPrint('⚠️ Permission GPS refusée — utilisation position Rabat');
-        return _positionDefaut();
-      }
+      if (!permission) return _positionDefaut();
 
-      // Obtenir la position réelle
+      // ✅ geolocator 12 : desiredAccuracy au lieu de locationSettings
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
+        desiredAccuracy: LocationAccuracy.medium,
+      ).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => throw Exception('GPS timeout'),
       );
 
-      debugPrint('✅ GPS réel : ${position.latitude}, ${position.longitude}');
+      debugPrint('✅ GPS : ${position.latitude}, ${position.longitude}');
       return ResultatLocalisation(
         latitude: position.latitude,
         longitude: position.longitude,
         precision: position.accuracy,
         estReelle: true,
       );
-
     } catch (e) {
-      debugPrint('❌ Erreur GPS : $e — fallback Rabat');
+      debugPrint('❌ GPS fallback Rabat : $e');
       return _positionDefaut();
     }
   }
 
-  // ── Suivi continu de la position ────────────────────────────
+  // ── Suivi continu ───────────────────────────────────────────
   static void demarrerSuivi(Function(ResultatLocalisation) onUpdate) {
     _onPositionUpdate = onUpdate;
     _streamPosition?.cancel();
 
-    const parametres = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 10, // mise à jour tous les 10 mètres
-    );
-
+    // ✅ geolocator 12 : distanceFilter au lieu de LocationSettings
     _streamPosition = Geolocator.getPositionStream(
-      locationSettings: parametres,
-    ).listen(
+  locationSettings: const LocationSettings(
+    accuracy: LocationAccuracy.medium,
+    distanceFilter: 10,
+  ),
+).listen(
       (position) {
-        final resultat = ResultatLocalisation(
+        _onPositionUpdate?.call(ResultatLocalisation(
           latitude: position.latitude,
           longitude: position.longitude,
           precision: position.accuracy,
           estReelle: true,
-        );
-        _onPositionUpdate?.call(resultat);
+        ));
       },
-      onError: (e) {
-        debugPrint('❌ Erreur stream GPS : $e');
-      },
+      onError: (e) => debugPrint('❌ Stream GPS : $e'),
     );
   }
 
@@ -106,44 +87,27 @@ class LocationService {
     _streamPosition = null;
   }
 
-  // ── Calculer la distance entre deux points ──────────────────
+  // ── Distance en mètres ──────────────────────────────────────
   static double calculerDistance(
-    double lat1, double lng1,
-    double lat2, double lng2,
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
   ) {
     return Geolocator.distanceBetween(lat1, lng1, lat2, lng2);
   }
 
-  // ── Trier les stations par distance réelle ──────────────────
-  static List<T> trierParDistance<T>(
-    List<T> elements,
-    double latUser,
-    double lngUser,
-    double Function(T) getLat,
-    double Function(T) getLng,
-  ) {
-    final copie = List<T>.from(elements);
-    copie.sort((a, b) {
-      final distA = calculerDistance(latUser, lngUser, getLat(a), getLng(a));
-      final distB = calculerDistance(latUser, lngUser, getLat(b), getLng(b));
-      return distA.compareTo(distB);
-    });
-    return copie;
-  }
-
-  // ── Vérification des permissions ────────────────────────────
+  // ── Permissions ─────────────────────────────────────────────
   static Future<bool> _verifierPermissions() async {
     LocationPermission permission = await Geolocator.checkPermission();
-
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-
     return permission == LocationPermission.whileInUse ||
-           permission == LocationPermission.always;
+        permission == LocationPermission.always;
   }
 
-  // ── Position par défaut (Rabat centre) ──────────────────────
+  // ── Fallback Rabat ──────────────────────────────────────────
   static ResultatLocalisation _positionDefaut() {
     return ResultatLocalisation(
       latitude: _latDefaut,
