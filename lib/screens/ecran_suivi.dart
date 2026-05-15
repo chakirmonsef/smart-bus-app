@@ -1,12 +1,14 @@
 // ============================================================
-// screens/ecran_suivi.dart - Suivi en temps réel du bus
+// screens/ecran_suivi.dart - Suivi en temps réel avec carte réelle
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../services/app_state.dart';
+import '../models/bus.dart';
 import '../utils/theme.dart';
-import '../widgets/carte_simulee.dart';
 import '../widgets/widgets_communs.dart';
 
 class EcranSuivi extends StatelessWidget {
@@ -62,13 +64,13 @@ class EcranSuivi extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             // ── Badge LIVE ─────────────────────────────────
             Row(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 6,
+                    horizontal: 12,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.danger,
@@ -102,17 +104,18 @@ class EcranSuivi extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // ── Carte GPS ──────────────────────────────────
-            const TitreSectionWidget(titre: '📍 Position GPS'),
+            // ── Carte GPS Réelle (OpenStreetMap) ──────────
+            const TitreSectionWidget(
+                titre: '🗺️ Carte temps réel — OpenStreetMap'),
             const SizedBox(height: 12),
 
-            CarteSimulee(
-              latCentre: etat.latActuelle,
-              lngCentre: etat.lngActuelle,
-              stations: [],
-              bus: [],
+            _CarteTrackingReelle(
+              userLat: etat.latActuelle,
+              userLng: etat.lngActuelle,
               busLat: etat.busLatSuivi ?? bus.latitude,
               busLng: etat.busLngSuivi ?? bus.longitude,
+              bus: bus,
+              gpsReel: etat.gpsReel,
             ),
 
             const SizedBox(height: 20),
@@ -140,6 +143,471 @@ class EcranSuivi extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ─── Carte OpenStreetMap pour le suivi ────────────────────
+class _CarteTrackingReelle extends StatefulWidget {
+  final double userLat;
+  final double userLng;
+  final double busLat;
+  final double busLng;
+  final Bus bus;
+  final bool gpsReel;
+
+  const _CarteTrackingReelle({
+    required this.userLat,
+    required this.userLng,
+    required this.busLat,
+    required this.busLng,
+    required this.bus,
+    required this.gpsReel,
+  });
+
+  @override
+  State<_CarteTrackingReelle> createState() => _CarteTrackingReelleState();
+}
+
+class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
+    with TickerProviderStateMixin {
+  late MapController _mapController;
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnim;
+  bool _centrerSurBus = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapController = MapController();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat(reverse: true);
+    _pulseAnim = Tween<double>(begin: 0.7, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void didUpdateWidget(_CarteTrackingReelle old) {
+    super.didUpdateWidget(old);
+    // Recentre automatiquement sur le bus si option activée
+    if (_centrerSurBus &&
+        (old.busLat != widget.busLat || old.busLng != widget.busLng)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _mapController.move(
+          LatLng(widget.busLat, widget.busLng),
+          15.0,
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // ── Barre de contrôles ──────────────────────────
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              // Badge GPS
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: widget.gpsReel
+                      ? AppColors.succes.withOpacity(0.15)
+                      : AppColors.attention.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color:
+                        widget.gpsReel ? AppColors.succes : AppColors.attention,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.gpsReel ? Icons.gps_fixed : Icons.gps_not_fixed,
+                      size: 13,
+                      color: widget.gpsReel
+                          ? AppColors.succes
+                          : AppColors.attention,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      widget.gpsReel ? 'GPS réel' : 'Position simulée',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: widget.gpsReel
+                            ? AppColors.succes
+                            : AppColors.attention,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              // Bouton centrer sur bus
+              GestureDetector(
+                onTap: () {
+                  setState(() => _centrerSurBus = true);
+                  _mapController.move(
+                    LatLng(widget.busLat, widget.busLng),
+                    15.0,
+                  );
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.directions_bus,
+                          size: 13, color: AppColors.accent),
+                      SizedBox(width: 4),
+                      Text(
+                        'Centrer bus',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.accent,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Bouton ma position
+              GestureDetector(
+                onTap: () {
+                  setState(() => _centrerSurBus = false);
+                  _mapController.move(
+                    LatLng(widget.userLat, widget.userLng),
+                    15.0,
+                  );
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaire.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.my_location,
+                          size: 13, color: AppColors.primaire),
+                      SizedBox(width: 4),
+                      Text(
+                        'Ma position',
+                        style:
+                            TextStyle(fontSize: 11, color: AppColors.primaire),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Carte OpenStreetMap ────────────────────────
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 280,
+            child: AnimatedBuilder(
+              animation: _pulseAnim,
+              builder: (context, _) {
+                return FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: LatLng(widget.busLat, widget.busLng),
+                    initialZoom: 15.0,
+                    minZoom: 10,
+                    maxZoom: 19,
+                    onMapEvent: (event) {
+                      // Désactive le suivi auto si l'utilisateur déplace la carte
+                      if (event.source == MapEventSource.dragStart) {
+                        setState(() => _centrerSurBus = false);
+                      }
+                    },
+                  ),
+                  children: [
+                    // ── Tuiles OpenStreetMap ─────────────
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.smartbus.rabat',
+                      maxZoom: 19,
+                      fallbackUrl:
+                          'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    ),
+
+                    // ── Ligne entre utilisateur et bus ───
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: [
+                            LatLng(widget.userLat, widget.userLng),
+                            LatLng(widget.busLat, widget.busLng),
+                          ],
+                          color: AppColors.accent.withOpacity(0.5),
+                          strokeWidth: 2.5,
+                          isDotted: true,
+                        ),
+                      ],
+                    ),
+
+                    // ── Cercle rayon autour utilisateur ──
+                    CircleLayer(
+                      circles: [
+                        CircleMarker(
+                          point: LatLng(widget.userLat, widget.userLng),
+                          radius: 150,
+                          color: AppColors.secondaire
+                              .withOpacity(0.08 * _pulseAnim.value),
+                          borderColor: AppColors.secondaire.withOpacity(0.3),
+                          borderStrokeWidth: 1,
+                          useRadiusInMeter: true,
+                        ),
+                      ],
+                    ),
+
+                    // ── Marqueur utilisateur ─────────────
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: LatLng(widget.userLat, widget.userLng),
+                          width: 54,
+                          height: 54,
+                          child: _MarqueurUtilisateurSuivi(
+                            gpsReel: widget.gpsReel,
+                            pulse: _pulseAnim.value,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // ── Marqueur bus LIVE ────────────────
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: LatLng(widget.busLat, widget.busLng),
+                          width: 64,
+                          height: 64,
+                          child: _MarqueurBusLiveSuivi(
+                            bus: widget.bus,
+                            pulse: _pulseAnim.value,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // ── Attribution OpenStreetMap ────────
+                    const RichAttributionWidget(
+                      popupInitialDisplayDuration: Duration(seconds: 3),
+                      attributions: [
+                        TextSourceAttribution('OpenStreetMap contributors'),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+
+        // ── Légende ──────────────────────────────────
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _ElementLegende(
+                couleur: AppColors.secondaire,
+                icone: Icons.person_pin_circle,
+                label: 'Ma position',
+              ),
+              const SizedBox(width: 20),
+              _ElementLegende(
+                couleur: AppColors.accent,
+                icone: Icons.directions_bus,
+                label: '${widget.bus.name} (LIVE)',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Marqueur utilisateur (page suivi) ────────────────────
+class _MarqueurUtilisateurSuivi extends StatelessWidget {
+  final bool gpsReel;
+  final double pulse;
+
+  const _MarqueurUtilisateurSuivi({required this.gpsReel, required this.pulse});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: 54 * pulse,
+          height: 54 * pulse,
+          decoration: BoxDecoration(
+            color: AppColors.secondaire.withOpacity(0.15),
+            shape: BoxShape.circle,
+          ),
+        ),
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: AppColors.secondaire,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.secondaire.withOpacity(0.4),
+                blurRadius: 8,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: Icon(
+            gpsReel ? Icons.person : Icons.location_on,
+            color: Colors.white,
+            size: 14,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Marqueur bus LIVE (page suivi) ───────────────────────
+class _MarqueurBusLiveSuivi extends StatelessWidget {
+  final Bus bus;
+  final double pulse;
+
+  const _MarqueurBusLiveSuivi({required this.bus, required this.pulse});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // Halo pulsant
+        Container(
+          width: 64 * pulse,
+          height: 64 * pulse,
+          decoration: BoxDecoration(
+            color: AppColors.accent.withOpacity(0.25),
+            shape: BoxShape.circle,
+          ),
+        ),
+        // Corps du bus
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.accent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.accent.withOpacity(0.5),
+                blurRadius: 10,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.directions_bus, color: Colors.white, size: 16),
+              Text(
+                bus.ligne,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 8,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Badge LIVE
+        Positioned(
+          top: 6,
+          right: 6,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.danger,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: Colors.white, width: 1),
+            ),
+            child: const Text(
+              'LIVE',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 7,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Élément de légende ────────────────────────────────────
+class _ElementLegende extends StatelessWidget {
+  final Color couleur;
+  final IconData icone;
+  final String label;
+
+  const _ElementLegende({
+    required this.couleur,
+    required this.icone,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icone, color: couleur, size: 16),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: Colors.grey.shade700,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -273,7 +741,8 @@ class _InfosBus extends StatelessWidget {
             const Divider(),
             _LignInfo(
               label: 'Passagers',
-              valeur: '${bus.passagersActuels}/${bus.capaciteMax} (${bus.niveauConfort})',
+              valeur:
+                  '${bus.passagersActuels}/${bus.capaciteMax} (${bus.niveauConfort})',
               icone: Icons.people,
               couleur: AppColors.remplissageColor(bus.tauxRemplissage),
             ),
@@ -355,7 +824,9 @@ class _ProchainArrets extends StatelessWidget {
                       ),
                     ),
                     Icon(
-                      estProchain ? Icons.location_on : Icons.radio_button_unchecked,
+                      estProchain
+                          ? Icons.location_on
+                          : Icons.radio_button_unchecked,
                       color: estProchain ? Colors.white : Colors.grey,
                       size: 18,
                     ),
@@ -364,12 +835,10 @@ class _ProchainArrets extends StatelessWidget {
                 title: Text(
                   arret,
                   style: TextStyle(
-                    fontWeight: estProchain
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                    color: estProchain
-                        ? AppColors.primaire
-                        : Colors.grey.shade700,
+                    fontWeight:
+                        estProchain ? FontWeight.bold : FontWeight.normal,
+                    color:
+                        estProchain ? AppColors.primaire : Colors.grey.shade700,
                   ),
                 ),
                 trailing: estProchain
