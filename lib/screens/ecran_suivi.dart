@@ -1,5 +1,5 @@
 // ============================================================
-// screens/ecran_suivi.dart - Suivi en temps réel avec carte réelle
+// screens/ecran_suivi.dart - Suivi en temps réel (corrigé)
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -29,8 +29,17 @@ class EcranSuivi extends StatelessWidget {
               const Icon(Icons.directions_bus_filled,
                   size: 64, color: Colors.grey),
               const SizedBox(height: 16),
-              const Text('Aucun bus suivi'),
+              const Text(
+                'Aucun bus suivi',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 8),
+              Text(
+                'Lancez une recherche et appuyez\nsur "Suivre ce bus"',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Retour'),
@@ -54,7 +63,7 @@ class EcranSuivi extends StatelessWidget {
             ),
             onPressed: () {
               etat.arreterSuivi();
-              Navigator.pop(context);
+              if (Navigator.canPop(context)) Navigator.pop(context);
             },
           ),
         ],
@@ -69,9 +78,7 @@ class EcranSuivi extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
+                      horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: AppColors.danger,
                     borderRadius: BorderRadius.circular(20),
@@ -92,11 +99,11 @@ class EcranSuivi extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  'Données mises à jour automatiquement',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
+                Expanded(
+                  child: Text(
+                    'Données mises à jour automatiquement',
+                    style: TextStyle(
+                        fontSize: 12, color: Colors.grey.shade600),
                   ),
                 ),
               ],
@@ -104,7 +111,6 @@ class EcranSuivi extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // ── Carte GPS Réelle (OpenStreetMap) ──────────
             const TitreSectionWidget(
                 titre: '🗺️ Carte temps réel — OpenStreetMap'),
             const SizedBox(height: 12),
@@ -120,22 +126,21 @@ class EcranSuivi extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // ── Compte à rebours ───────────────────────────
-            _CompteurArrivee(tempsRestant: etat.tempsRestant),
+            // FIX: Utilise tempsRestant (minutes) pour l'affichage
+            _CompteurArrivee(
+              tempsRestantSecondes: etat.tempsRestantSecondes,
+            ),
 
             const SizedBox(height: 20),
 
-            // ── Informations du bus ────────────────────────
             const TitreSectionWidget(titre: '🚌 Informations'),
             const SizedBox(height: 12),
+            // FIX: type explicite Bus au lieu de dynamic
             _InfosBus(bus: bus),
 
             const SizedBox(height: 20),
 
-            // ── Arrêts ─────────────────────────────────────
-            const TitreSectionWidget(
-              titre: '📍 Prochains arrêts',
-            ),
+            const TitreSectionWidget(titre: '📍 Prochains arrêts'),
             const SizedBox(height: 12),
             _ProchainArrets(arrets: bus.arrets),
 
@@ -192,14 +197,12 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
   @override
   void didUpdateWidget(_CarteTrackingReelle old) {
     super.didUpdateWidget(old);
-    // Recentre automatiquement sur le bus si option activée
     if (_centrerSurBus &&
         (old.busLat != widget.busLat || old.busLng != widget.busLng)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _mapController.move(
-          LatLng(widget.busLat, widget.busLng),
-          15.0,
-        );
+        if (mounted) {
+          _mapController.move(LatLng(widget.busLat, widget.busLng), 15.0);
+        }
       });
     }
   }
@@ -214,12 +217,10 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // ── Barre de contrôles ──────────────────────────
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(
             children: [
-              // Badge GPS
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -229,15 +230,18 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       : AppColors.attention.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color:
-                        widget.gpsReel ? AppColors.succes : AppColors.attention,
+                    color: widget.gpsReel
+                        ? AppColors.succes
+                        : AppColors.attention,
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      widget.gpsReel ? Icons.gps_fixed : Icons.gps_not_fixed,
+                      widget.gpsReel
+                          ? Icons.gps_fixed
+                          : Icons.gps_not_fixed,
                       size: 13,
                       color: widget.gpsReel
                           ? AppColors.succes
@@ -258,18 +262,15 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                 ),
               ),
               const Spacer(),
-              // Bouton centrer sur bus
               GestureDetector(
                 onTap: () {
                   setState(() => _centrerSurBus = true);
                   _mapController.move(
-                    LatLng(widget.busLat, widget.busLng),
-                    15.0,
-                  );
+                      LatLng(widget.busLat, widget.busLng), 15.0);
                 },
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.accent.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(20),
@@ -279,30 +280,25 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       Icon(Icons.directions_bus,
                           size: 13, color: AppColors.accent),
                       SizedBox(width: 4),
-                      Text(
-                        'Centrer bus',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.bold),
-                      ),
+                      Text('Bus',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              // Bouton ma position
               GestureDetector(
                 onTap: () {
                   setState(() => _centrerSurBus = false);
                   _mapController.move(
-                    LatLng(widget.userLat, widget.userLng),
-                    15.0,
-                  );
+                      LatLng(widget.userLat, widget.userLng), 15.0);
                 },
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.primaire.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -312,11 +308,9 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       Icon(Icons.my_location,
                           size: 13, color: AppColors.primaire),
                       SizedBox(width: 4),
-                      Text(
-                        'Ma position',
-                        style:
-                            TextStyle(fontSize: 11, color: AppColors.primaire),
-                      ),
+                      Text('Moi',
+                          style: TextStyle(
+                              fontSize: 11, color: AppColors.primaire)),
                     ],
                   ),
                 ),
@@ -325,7 +319,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
           ),
         ),
 
-        // ── Carte OpenStreetMap ────────────────────────
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
@@ -341,14 +334,12 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                     minZoom: 10,
                     maxZoom: 19,
                     onMapEvent: (event) {
-                      // Désactive le suivi auto si l'utilisateur déplace la carte
                       if (event.source == MapEventSource.dragStart) {
                         setState(() => _centrerSurBus = false);
                       }
                     },
                   ),
                   children: [
-                    // ── Tuiles OpenStreetMap ─────────────
                     TileLayer(
                       urlTemplate:
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -357,8 +348,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       fallbackUrl:
                           'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
                     ),
-
-                    // ── Ligne entre utilisateur et bus ───
                     PolylineLayer(
                       polylines: [
                         Polyline(
@@ -372,8 +361,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                         ),
                       ],
                     ),
-
-                    // ── Cercle rayon autour utilisateur ──
                     CircleLayer(
                       circles: [
                         CircleMarker(
@@ -381,14 +368,13 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                           radius: 150,
                           color: AppColors.secondaire
                               .withOpacity(0.08 * _pulseAnim.value),
-                          borderColor: AppColors.secondaire.withOpacity(0.3),
+                          borderColor:
+                              AppColors.secondaire.withOpacity(0.3),
                           borderStrokeWidth: 1,
                           useRadiusInMeter: true,
                         ),
                       ],
                     ),
-
-                    // ── Marqueur utilisateur ─────────────
                     MarkerLayer(
                       markers: [
                         Marker(
@@ -402,8 +388,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                         ),
                       ],
                     ),
-
-                    // ── Marqueur bus LIVE ────────────────
                     MarkerLayer(
                       markers: [
                         Marker(
@@ -417,8 +401,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                         ),
                       ],
                     ),
-
-                    // ── Attribution OpenStreetMap ────────
                     const RichAttributionWidget(
                       popupInitialDisplayDuration: Duration(seconds: 3),
                       attributions: [
@@ -432,7 +414,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
           ),
         ),
 
-        // ── Légende ──────────────────────────────────
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Row(
@@ -457,12 +438,11 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
   }
 }
 
-// ─── Marqueur utilisateur (page suivi) ────────────────────
 class _MarqueurUtilisateurSuivi extends StatelessWidget {
   final bool gpsReel;
   final double pulse;
-
-  const _MarqueurUtilisateurSuivi({required this.gpsReel, required this.pulse});
+  const _MarqueurUtilisateurSuivi(
+      {required this.gpsReel, required this.pulse});
 
   @override
   Widget build(BuildContext context) {
@@ -503,11 +483,9 @@ class _MarqueurUtilisateurSuivi extends StatelessWidget {
   }
 }
 
-// ─── Marqueur bus LIVE (page suivi) ───────────────────────
 class _MarqueurBusLiveSuivi extends StatelessWidget {
   final Bus bus;
   final double pulse;
-
   const _MarqueurBusLiveSuivi({required this.bus, required this.pulse});
 
   @override
@@ -515,7 +493,6 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        // Halo pulsant
         Container(
           width: 64 * pulse,
           height: 64 * pulse,
@@ -524,7 +501,6 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
             shape: BoxShape.circle,
           ),
         ),
-        // Corps du bus
         Container(
           width: 42,
           height: 42,
@@ -547,20 +523,19 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
               Text(
                 bus.ligne,
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 8,
-                  fontWeight: FontWeight.bold,
-                ),
+                    color: Colors.white,
+                    fontSize: 8,
+                    fontWeight: FontWeight.bold),
               ),
             ],
           ),
         ),
-        // Badge LIVE
         Positioned(
           top: 6,
           right: 6,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
               color: AppColors.danger,
               borderRadius: BorderRadius.circular(6),
@@ -569,10 +544,9 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
             child: const Text(
               'LIVE',
               style: TextStyle(
-                color: Colors.white,
-                fontSize: 7,
-                fontWeight: FontWeight.bold,
-              ),
+                  color: Colors.white,
+                  fontSize: 7,
+                  fontWeight: FontWeight.bold),
             ),
           ),
         ),
@@ -581,17 +555,12 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
   }
 }
 
-// ─── Élément de légende ────────────────────────────────────
 class _ElementLegende extends StatelessWidget {
   final Color couleur;
   final IconData icone;
   final String label;
-
-  const _ElementLegende({
-    required this.couleur,
-    required this.icone,
-    required this.label,
-  });
+  const _ElementLegende(
+      {required this.couleur, required this.icone, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -602,10 +571,9 @@ class _ElementLegende extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey.shade700,
-            fontWeight: FontWeight.w600,
-          ),
+              fontSize: 11,
+              color: Colors.grey.shade700,
+              fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -613,20 +581,26 @@ class _ElementLegende extends StatelessWidget {
 }
 
 // ─── Compteur d'arrivée ────────────────────────────────────
+// FIX: Accepte les secondes et affiche minutes:secondes
 class _CompteurArrivee extends StatelessWidget {
-  final int tempsRestant;
-
-  const _CompteurArrivee({required this.tempsRestant});
+  final int tempsRestantSecondes;
+  const _CompteurArrivee({required this.tempsRestantSecondes});
 
   @override
   Widget build(BuildContext context) {
+    final minutes = tempsRestantSecondes ~/ 60;
+    final secondes = tempsRestantSecondes % 60;
+
     Color couleur;
     String message;
 
-    if (tempsRestant <= 1) {
+    if (minutes <= 0 && secondes <= 0) {
       couleur = AppColors.danger;
       message = 'À l\'arrêt maintenant !';
-    } else if (tempsRestant <= 3) {
+    } else if (minutes <= 1) {
+      couleur = AppColors.danger;
+      message = 'Préparez-vous à monter !';
+    } else if (minutes <= 3) {
       couleur = AppColors.attention;
       message = 'Préparez-vous à monter !';
     } else {
@@ -656,18 +630,20 @@ class _CompteurArrivee extends StatelessWidget {
         children: [
           const Text(
             'Votre bus arrive dans',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: Colors.white70, fontSize: 14),
           ),
           const SizedBox(height: 8),
+          // FIX: Affichage MM:SS précis
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '$tempsRestant',
+                minutes > 0
+                    ? '$minutes'
+                    : secondes > 0
+                        ? '< 1'
+                        : '0',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 72,
@@ -675,15 +651,25 @@ class _CompteurArrivee extends StatelessWidget {
                   height: 1,
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12, left: 4),
-                child: Text(
-                  'min',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12, left: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'min',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold),
+                    ),
+                    if (minutes < 5)
+                      Text(
+                        '${secondes.toString().padLeft(2, '0')} sec',
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 14),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -692,10 +678,9 @@ class _CompteurArrivee extends StatelessWidget {
           Text(
             message,
             style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-            ),
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -704,9 +689,9 @@ class _CompteurArrivee extends StatelessWidget {
 }
 
 // ─── Informations détaillées du bus ───────────────────────
+// FIX: Typage explicite Bus au lieu de dynamic
 class _InfosBus extends StatelessWidget {
-  final bus;
-
+  final Bus bus;
   const _InfosBus({required this.bus});
 
   @override
@@ -779,11 +764,12 @@ class _LignInfo extends StatelessWidget {
             style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
           ),
           const Spacer(),
-          Text(
-            valeur,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
+          Flexible(
+            child: Text(
+              valeur,
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, fontSize: 14),
+              textAlign: TextAlign.end,
             ),
           ),
         ],
@@ -795,7 +781,6 @@ class _LignInfo extends StatelessWidget {
 // ─── Prochains arrêts ──────────────────────────────────────
 class _ProchainArrets extends StatelessWidget {
   final List<String> arrets;
-
   const _ProchainArrets({required this.arrets});
 
   @override
@@ -835,10 +820,12 @@ class _ProchainArrets extends StatelessWidget {
                 title: Text(
                   arret,
                   style: TextStyle(
-                    fontWeight:
-                        estProchain ? FontWeight.bold : FontWeight.normal,
-                    color:
-                        estProchain ? AppColors.primaire : Colors.grey.shade700,
+                    fontWeight: estProchain
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    color: estProchain
+                        ? AppColors.primaire
+                        : Colors.grey.shade700,
                   ),
                 ),
                 trailing: estProchain
@@ -849,7 +836,7 @@ class _ProchainArrets extends StatelessWidget {
                       )
                     : null,
               ),
-              if (i < arrets.length - 1)
+              if (i < arrets.take(5).length - 1)
                 Padding(
                   padding: const EdgeInsets.only(left: 28),
                   child: Align(

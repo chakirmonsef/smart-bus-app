@@ -1,5 +1,5 @@
 // ============================================================
-// screens/ecran_resultats.dart - Analyse et recommandation
+// screens/ecran_resultats.dart - Analyse et recommandation (corrigé)
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -43,8 +43,31 @@ class EcranResultats extends StatelessWidget {
     if (trajet == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Résultats')),
-        body: const Center(
-          child: Text('Aucun trajet trouvé. Veuillez réessayer.'),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.search_off, size: 64, color: Colors.grey),
+              const SizedBox(height: 16),
+              const Text(
+                'Aucun trajet trouvé',
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Aucun bus disponible pour ce trajet.\nVeuillez réessayer.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Retour'),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -54,12 +77,16 @@ class EcranResultats extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Meilleur trajet trouvé'),
         actions: [
+          // FIX: await sur la méthode async dans onPressed
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => etat.rechercherTrajet(
-              trajet.depart,
-              trajet.destination,
-            ),
+            onPressed: () async {
+              await etat.rechercherTrajet(
+                trajet.depart,
+                trajet.destination,
+              );
+            },
+            tooltip: 'Actualiser',
           ),
         ],
       ),
@@ -68,17 +95,11 @@ class EcranResultats extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Résumé du trajet ────────────────────────────
             _CarteResume(trajet: trajet),
-
             const SizedBox(height: 20),
-
-            // ── Recommandation IA ───────────────────────────
             _CarteRecommandation(trajet: trajet),
-
             const SizedBox(height: 20),
 
-            // ── Comparaison des bus ─────────────────────────
             const TitreSectionWidget(
               titre: '📊 Comparaison des bus',
               sousTitre: 'Analyse temps / confort',
@@ -90,10 +111,7 @@ class EcranResultats extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // ── Bus recommandé en détail ────────────────────
-            const TitreSectionWidget(
-              titre: '🚌 Bus recommandé',
-            ),
+            const TitreSectionWidget(titre: '🚌 Bus recommandé'),
             const SizedBox(height: 12),
             CarteBus(
               bus: trajet.busRecommande,
@@ -101,7 +119,6 @@ class EcranResultats extends StatelessWidget {
               onSuivre: () => _suivreBus(context, trajet.busRecommande),
             ),
 
-            // Bus alternatif si disponible
             if (trajet.busAlternatif != null) ...[
               const TitreSectionWidget(titre: '🔄 Alternative'),
               const SizedBox(height: 12),
@@ -112,10 +129,7 @@ class EcranResultats extends StatelessWidget {
             ],
 
             const SizedBox(height: 20),
-
-            // ── Arrêts du trajet ────────────────────────────
             _ListeArrets(bus: trajet.busRecommande),
-
             const SizedBox(height: 40),
           ],
         ),
@@ -135,7 +149,6 @@ class EcranResultats extends StatelessWidget {
 // ─── Carte résumé du trajet ────────────────────────────────
 class _CarteResume extends StatelessWidget {
   final Trajet trajet;
-
   const _CarteResume({required this.trajet});
 
   @override
@@ -155,15 +168,9 @@ class _CarteResume extends StatelessWidget {
         children: [
           const Text(
             'Votre trajet',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
+            style: TextStyle(color: Colors.white70, fontSize: 13),
           ),
           const SizedBox(height: 8),
-
-          // Départ → Destination
           Row(
             children: [
               const Icon(Icons.my_location, color: AppColors.accent, size: 18),
@@ -176,17 +183,14 @@ class _CarteResume extends StatelessWidget {
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
           Padding(
             padding: const EdgeInsets.only(left: 9),
-            child: Container(
-              width: 2,
-              height: 16,
-              color: Colors.white30,
-            ),
+            child: Container(width: 2, height: 16, color: Colors.white30),
           ),
           Row(
             children: [
@@ -200,14 +204,12 @@ class _CarteResume extends StatelessWidget {
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 16),
-
-          // Statistiques
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -222,7 +224,7 @@ class _CarteResume extends StatelessWidget {
                 icone: Icons.timer,
               ),
               _Stat(
-                valeur: '${trajet.stationDepart.distanceFormatee}',
+                valeur: trajet.stationDepart.distanceFormatee,
                 label: 'Station',
                 icone: Icons.directions_walk,
               ),
@@ -239,11 +241,7 @@ class _Stat extends StatelessWidget {
   final String label;
   final IconData icone;
 
-  const _Stat({
-    required this.valeur,
-    required this.label,
-    required this.icone,
-  });
+  const _Stat({required this.valeur, required this.label, required this.icone});
 
   @override
   Widget build(BuildContext context) {
@@ -254,15 +252,10 @@ class _Stat extends StatelessWidget {
         Text(
           valeur,
           style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
+              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
         ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
-        ),
+        Text(label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
       ],
     );
   }
@@ -271,7 +264,6 @@ class _Stat extends StatelessWidget {
 // ─── Carte de recommandation IA ────────────────────────────
 class _CarteRecommandation extends StatelessWidget {
   final Trajet trajet;
-
   const _CarteRecommandation({required this.trajet});
 
   @override
@@ -292,7 +284,8 @@ class _CarteRecommandation extends StatelessWidget {
               color: AppColors.accent,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.psychology, color: Colors.white, size: 28),
+            child:
+                const Icon(Icons.psychology, color: Colors.white, size: 28),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -311,10 +304,7 @@ class _CarteRecommandation extends StatelessWidget {
                 Text(
                   trajet.raison,
                   style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey.shade800,
-                    height: 1.4,
-                  ),
+                      fontSize: 14, color: Colors.grey.shade800, height: 1.4),
                 ),
               ],
             ),
@@ -328,7 +318,6 @@ class _CarteRecommandation extends StatelessWidget {
 // ─── Carte de comparaison ──────────────────────────────────
 class _CarteComparaison extends StatelessWidget {
   final ComparaisonBus comparaison;
-
   const _CarteComparaison({required this.comparaison});
 
   @override
@@ -348,28 +337,21 @@ class _CarteComparaison extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            // Rang
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(
-                color: couleur,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: couleur, shape: BoxShape.circle),
               child: Center(
                 child: Text(
                   '#${comparaison.rang}',
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12),
                 ),
               ),
             ),
             const SizedBox(width: 12),
-
-            // Info bus
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -377,37 +359,28 @@ class _CarteComparaison extends StatelessWidget {
                   Text(
                     '${comparaison.bus.name} — ${comparaison.bus.tempsArrivee} min',
                     style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
+                        fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                   const SizedBox(height: 4),
-                  Row(
+                  Wrap(
+                    spacing: 8,
                     children: [
                       Text(
                         comparaison.avantage,
                         style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade700,
-                        ),
+                            fontSize: 12, color: Colors.grey.shade700),
                       ),
-                      if (comparaison.inconvenient != '—') ...[
-                        const SizedBox(width: 8),
+                      if (comparaison.inconvenient != '—')
                         Text(
                           comparaison.inconvenient,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade500,
-                          ),
+                              fontSize: 12, color: Colors.grey.shade500),
                         ),
-                      ],
                     ],
                   ),
                 ],
               ),
             ),
-
-            // Score visuel
             Column(
               children: [
                 Text(
@@ -416,14 +389,11 @@ class _CarteComparaison extends StatelessWidget {
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: AppColors.remplissageColor(
-                      comparaison.bus.tauxRemplissage,
-                    ),
+                        comparaison.bus.tauxRemplissage),
                   ),
                 ),
-                const Text(
-                  'rempli',
-                  style: TextStyle(fontSize: 10, color: Colors.grey),
-                ),
+                const Text('rempli',
+                    style: TextStyle(fontSize: 10, color: Colors.grey)),
               ],
             ),
           ],
@@ -436,7 +406,6 @@ class _CarteComparaison extends StatelessWidget {
 // ─── Liste des arrêts ──────────────────────────────────────
 class _ListeArrets extends StatelessWidget {
   final Bus bus;
-
   const _ListeArrets({required this.bus});
 
   @override
@@ -454,14 +423,11 @@ class _ListeArrets extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: bus.arrets.length,
-            separatorBuilder: (_, __) => Divider(
-              height: 1,
-              color: Colors.grey.shade200,
-            ),
+            separatorBuilder: (_, __) =>
+                Divider(height: 1, color: Colors.grey.shade200),
             itemBuilder: (ctx, i) {
               final estPremier = i == 0;
               final estDernier = i == bus.arrets.length - 1;
-
               return ListTile(
                 dense: true,
                 leading: Container(

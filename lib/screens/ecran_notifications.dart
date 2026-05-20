@@ -30,21 +30,20 @@ class EcranNotifications extends StatelessWidget {
         ],
       ),
       body: etat.notifications.isEmpty
-          ? _EtatVide()
+          ? const _EtatVide()
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: etat.notifications.length,
               itemBuilder: (ctx, i) {
                 final notif = etat.notifications[i];
                 return _CarteNotification(
-                  titre: notif['titre'] ?? '',
-                  message: notif['message'] ?? '',
-                  heure: notif['heure'] ?? '',
+                  titre: notif['titre'] as String? ?? '',
+                  message: notif['message'] as String? ?? '',
+                  heure: notif['heure'] as String? ?? '',
                   estRecente: i == 0,
                 );
               },
             ),
-      // Bouton de test pour déclencher une notification
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _testerNotification(context),
         backgroundColor: AppColors.primaire,
@@ -61,7 +60,7 @@ class EcranNotifications extends StatelessWidget {
     final etat = context.read<AppState>();
     etat.ajouterNotification(
       '🚌 Votre bus arrive dans 2 minutes',
-      'Bus 4 — Direction Ain Diab est presque à votre arrêt !',
+      'Bus 4 — Direction Gare est presque à votre arrêt !',
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -75,6 +74,8 @@ class EcranNotifications extends StatelessWidget {
 
 // ─── État vide ─────────────────────────────────────────────
 class _EtatVide extends StatelessWidget {
+  const _EtatVide();
+
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -130,7 +131,7 @@ class _EtatVide extends StatelessWidget {
                     color: AppColors.secondaire, size: 24),
                 const SizedBox(height: 8),
                 Text(
-                  'Conseil : Appuyez sur "Suivre ce bus" depuis\nles résultats de recherche pour\nactiver les notifications.',
+                  'Conseil : Recherchez un trajet et appuyez sur\n"Suivre ce bus" pour activer les notifications.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -206,16 +207,15 @@ class _CarteNotification extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: estRecente ? AppColors.primaire : Colors.black87,
+                  color:
+                      estRecente ? AppColors.primaire : Colors.black87,
                 ),
               ),
             ),
             Text(
               heure,
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey.shade500,
-              ),
+              style:
+                  TextStyle(fontSize: 11, color: Colors.grey.shade500),
             ),
           ],
         ),

@@ -12,10 +12,8 @@ import 'screens/ecran_recherche.dart';
 import 'screens/ecran_suivi.dart';
 import 'screens/ecran_notifications.dart';
 
-/// Point d'entrée principal de l'application
 void main() {
   runApp(
-    // Provider : rend l'état global accessible dans tout l'arbre
     ChangeNotifierProvider(
       create: (_) => AppState(),
       child: const SmartBusApp(),
@@ -23,7 +21,6 @@ void main() {
   );
 }
 
-/// Widget racine de l'application
 class SmartBusApp extends StatelessWidget {
   const SmartBusApp({super.key});
 
@@ -38,7 +35,6 @@ class SmartBusApp extends StatelessWidget {
   }
 }
 
-/// Navigation principale avec barre du bas (Bottom Navigation Bar)
 class NavigationPrincipale extends StatefulWidget {
   const NavigationPrincipale({super.key});
 
@@ -47,15 +43,13 @@ class NavigationPrincipale extends StatefulWidget {
 }
 
 class _NavigationPrincipaleState extends State<NavigationPrincipale> {
-  // Indice de l'onglet actif
   int _ongletActif = 0;
 
-  // Liste des écrans correspondant aux onglets
   final List<Widget> _ecrans = const [
-    EcranAccueil(),          // Onglet 0 : Accueil
-    EcranRecherche(),        // Onglet 1 : Recherche
-    EcranSuivi(),            // Onglet 2 : Suivi GPS
-    EcranNotifications(),    // Onglet 3 : Notifications
+    EcranAccueil(),
+    EcranRecherche(),
+    EcranSuivi(),
+    EcranNotifications(),
   ];
 
   @override
@@ -63,34 +57,30 @@ class _NavigationPrincipaleState extends State<NavigationPrincipale> {
     final etat = context.watch<AppState>();
 
     return Scaffold(
-      // Corps : affiche l'écran actif
       body: IndexedStack(
         index: _ongletActif,
         children: _ecrans,
       ),
-
-      // Barre de navigation du bas
       bottomNavigationBar: NavigationBar(
         selectedIndex: _ongletActif,
         onDestinationSelected: (index) {
+          // FIX: marquer les notifications comme lues quand on ouvre l'onglet
+          if (index == 3) {
+            etat.marquerNotificationsLues();
+          }
           setState(() => _ongletActif = index);
         },
         destinations: [
-          // Accueil
           const NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Accueil',
           ),
-
-          // Recherche
           const NavigationDestination(
             icon: Icon(Icons.search_outlined),
             selectedIcon: Icon(Icons.search),
             label: 'Recherche',
           ),
-
-          // Suivi (avec badge si bus actif)
           NavigationDestination(
             icon: Badge(
               isLabelVisible: etat.busSuivi != null,
@@ -100,12 +90,11 @@ class _NavigationPrincipaleState extends State<NavigationPrincipale> {
             selectedIcon: const Icon(Icons.gps_fixed),
             label: 'Suivi',
           ),
-
-          // Notifications (avec badge si non lues)
+          // FIX: badge affiche uniquement les notifications NON LUES
           NavigationDestination(
             icon: Badge(
-              isLabelVisible: etat.notifications.isNotEmpty,
-              label: Text('${etat.notifications.length}'),
+              isLabelVisible: etat.notificationsNonLues > 0,
+              label: Text('${etat.notificationsNonLues}'),
               child: const Icon(Icons.notifications_outlined),
             ),
             selectedIcon: const Icon(Icons.notifications),
@@ -113,9 +102,6 @@ class _NavigationPrincipaleState extends State<NavigationPrincipale> {
           ),
         ],
       ),
-
-      // Snackbar de notification globale
-      // (Affiché via NotificationService → AppState)
     );
   }
 }

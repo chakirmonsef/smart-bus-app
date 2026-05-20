@@ -1475,4 +1475,29 @@ class DataService {
       'lng': bus.longitude + vitesse * secondes * 0.5,
     };
   }
+
+  // FIX: Simule le bus se déplaçant progressivement vers la position de l'utilisateur
+  // au lieu de toujours se déplacer vers le Nord-Est
+  static Map<String, double> simulerPositionVersUtilisateur(
+    Bus bus,
+    double userLat,
+    double userLng,
+    int secondesRestants,
+  ) {
+    if (secondesRestants <= 0) {
+      return {'lat': userLat, 'lng': userLng};
+    }
+
+    // Progression : 0 = position initiale du bus, 1 = position utilisateur
+    final totalSecondes = bus.tempsArrivee * 60.0;
+    final progression =
+        ((totalSecondes - secondesRestants) / totalSecondes).clamp(0.0, 1.0);
+
+    // Interpolation linéaire + léger bruit aléatoire pour le réalisme
+    final bruit = (_random.nextDouble() - 0.5) * 0.0005;
+    return {
+      'lat': bus.latitude + (userLat - bus.latitude) * progression + bruit,
+      'lng': bus.longitude + (userLng - bus.longitude) * progression + bruit,
+    };
+  }
 }

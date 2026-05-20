@@ -22,41 +22,51 @@ class EcranRecherche extends StatefulWidget {
 class _EcranRechercheState extends State<EcranRecherche> {
   final _departController = TextEditingController();
   final _destinationController = TextEditingController();
-  final List<String> _suggestions = [];
+  final _departFocus = FocusNode();
+  final _destinationFocus = FocusNode();
+
+  List<String> _suggestions = [];
   bool _afficherSuggestions = false;
   bool _estChampDestination = false;
 
   @override
   void initState() {
     super.initState();
-    final etat = context.read<AppState>();
 
-    // Pré-remplit le départ si fourni
-    _departController.text = widget.departInitial ?? etat.positionActuelle;
+    // FIX: Lecture sécurisée de l'AppState dans initState via addPostFrameCallback
+    // pour éviter les accès au context avant que le widget soit dans l'arbre
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final etat = context.read<AppState>();
+      _departController.text =
+          widget.departInitial ?? etat.positionActuelle;
+    });
   }
 
   @override
   void dispose() {
     _departController.dispose();
     _destinationController.dispose();
+    _departFocus.dispose();
+    _destinationFocus.dispose();
     super.dispose();
   }
 
   void _afficherAutocompletion(String valeur, bool estDestination) {
+    // FIX: Réinitialise les suggestions de l'autre champ lors du changement
     setState(() {
       _estChampDestination = estDestination;
       final toutes = DataService.getDestinationsPopulaires();
       if (valeur.length >= 2) {
-        _suggestions.clear();
-        _suggestions.addAll(
-          toutes.where((d) => d.toLowerCase().contains(valeur.toLowerCase())),
-        );
+        _suggestions = toutes
+            .where((d) => d.toLowerCase().contains(valeur.toLowerCase()))
+            .toList();
         _afficherSuggestions = _suggestions.isNotEmpty;
       } else if (valeur.isEmpty) {
-        _suggestions.clear();
-        _suggestions.addAll(toutes);
+        _suggestions = List.from(toutes);
         _afficherSuggestions = true;
       } else {
+        _suggestions = [];
         _afficherSuggestions = false;
       }
     });
@@ -69,12 +79,20 @@ class _EcranRechercheState extends State<EcranRecherche> {
       } else {
         _departController.text = valeur;
       }
+      _suggestions = [];
       _afficherSuggestions = false;
     });
+    // FIX: Déplace le focus vers le champ suivant après sélection
+    if (!_estChampDestination) {
+      _destinationFocus.requestFocus();
+    } else {
+      FocusScope.of(context).unfocus();
+    }
   }
 
   Future<void> _rechercherTrajet() async {
-    if (_departController.text.isEmpty || _destinationController.text.isEmpty) {
+    if (_departController.text.trim().isEmpty ||
+        _destinationController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Veuillez saisir le départ et la destination'),
@@ -84,12 +102,14 @@ class _EcranRechercheState extends State<EcranRecherche> {
       return;
     }
 
+    // FIX: Ferme le clavier avant la recherche
+    FocusScope.of(context).unfocus();
+
     final etat = context.read<AppState>();
 
-    // Lance la recherche
     await etat.rechercherTrajet(
-      _departController.text,
-      _destinationController.text,
+      _departController.text.trim(),
+      _destinationController.text.trim(),
     );
 
     if (mounted) {
@@ -120,9 +140,9 @@ class _EcranRechercheState extends State<EcranRecherche> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
             child: Column(
               children: [
-                // Champ départ
                 _ChampRecherche(
                   controller: _departController,
+                  focusNode: _departFocus,
                   label: 'Point de départ',
                   icone: Icons.my_location,
                   couleurIcone: AppColors.accent,
@@ -133,7 +153,6 @@ class _EcranRechercheState extends State<EcranRecherche> {
                   ),
                 ),
 
-                // Ligne de connexion + bouton inverser
                 Row(
                   children: [
                     const SizedBox(width: 24),
@@ -143,21 +162,26 @@ class _EcranRechercheState extends State<EcranRecherche> {
                       color: Colors.white.withOpacity(0.3),
                     ),
                     const Spacer(),
+                    // FIX: Inverser efface aussi les suggestions
                     IconButton(
                       icon: const Icon(Icons.swap_vert, color: Colors.white),
                       onPressed: () {
-                        final temp = _departController.text;
-                        _departController.text = _destinationController.text;
-                        _destinationController.text = temp;
+                        setState(() {
+                          final temp = _departController.text;
+                          _departController.text = _destinationController.text;
+                          _destinationController.text = temp;
+                          _afficherSuggestions = false;
+                          _suggestions = [];
+                        });
                       },
                       tooltip: 'Inverser',
                     ),
                   ],
                 ),
 
-                // Champ destination
                 _ChampRecherche(
                   controller: _destinationController,
+                  focusNode: _destinationFocus,
                   label: 'Destination',
                   icone: Icons.location_on,
                   couleurIcone: AppColors.danger,
@@ -170,7 +194,6 @@ class _EcranRechercheState extends State<EcranRecherche> {
 
                 const SizedBox(height: 16),
 
-                // Bouton rechercher
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -242,7 +265,7 @@ class _EcranRechercheState extends State<EcranRecherche> {
               ),
             ),
 
-          // ── Trajets récents (si pas de suggestions) ─────
+          // ── Destinations populaires ─────────────────────
           if (!_afficherSuggestions)
             Expanded(
               child: Padding(
@@ -264,7 +287,10 @@ class _EcranRechercheState extends State<EcranRecherche> {
                                 destination: dest,
                                 onTap: () {
                                   _destinationController.text = dest;
-                                  setState(() {});
+                                  setState(() {
+                                    _afficherSuggestions = false;
+                                    _suggestions = [];
+                                  });
                                 },
                               ))
                           .toList(),
@@ -282,12 +308,14 @@ class _EcranRechercheState extends State<EcranRecherche> {
     final d = dest.toLowerCase();
     if (d.contains('gare')) return Icons.train;
     if (d.contains('aéroport')) return Icons.flight;
-    if (d.contains('université')) return Icons.school;
+    if (d.contains('université') || d.contains('faculté') || d.contains('inpt'))
+      return Icons.school;
     if (d.contains('hôpital')) return Icons.local_hospital;
-    if (d.contains('stade')) return Icons.sports_soccer;
+    if (d.contains('stade') || d.contains('sportif')) return Icons.sports_soccer;
     if (d.contains('plage')) return Icons.beach_access;
     if (d.contains('centre') || d.contains('commercial'))
       return Icons.shopping_bag;
+    if (d.contains('tram')) return Icons.tram;
     return Icons.place;
   }
 }
@@ -295,6 +323,7 @@ class _EcranRechercheState extends State<EcranRecherche> {
 // ─── Champ de recherche stylisé ────────────────────────────
 class _ChampRecherche extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String label;
   final IconData icone;
   final Color couleurIcone;
@@ -303,6 +332,7 @@ class _ChampRecherche extends StatelessWidget {
 
   const _ChampRecherche({
     required this.controller,
+    required this.focusNode,
     required this.label,
     required this.icone,
     required this.couleurIcone,
@@ -314,11 +344,22 @@ class _ChampRecherche extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       style: const TextStyle(color: AppColors.primaire, fontSize: 15),
       decoration: InputDecoration(
         hintText: label,
         hintStyle: TextStyle(color: Colors.grey.shade500),
         prefixIcon: Icon(icone, color: couleurIcone),
+        // FIX: Bouton clear pour vider le champ rapidement
+        suffixIcon: controller.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.clear, size: 18, color: Colors.grey),
+                onPressed: () {
+                  controller.clear();
+                  onChanged('');
+                },
+              )
+            : null,
         fillColor: Colors.white,
         filled: true,
         border: OutlineInputBorder(

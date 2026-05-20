@@ -1,5 +1,5 @@
 // ============================================================
-// services/app_state.dart - État global avec GPS réel
+// services/app_state.dart - État global avec GPS réel (corrigé)
 // ============================================================
 
 import 'dart:async';
@@ -13,12 +13,11 @@ import 'notification_service.dart';
 import 'location_service.dart';
 
 class AppState extends ChangeNotifier {
-
   // ─── Position GPS ───────────────────────────────────────────
   String positionActuelle = 'Chargement GPS...';
-  double latActuelle = 34.0209;  // Rabat par défaut
+  double latActuelle = 34.0209;
   double lngActuelle = -6.8343;
-  bool gpsReel = false;          // true si GPS réel obtenu
+  bool gpsReel = false;
   bool gpsChargement = false;
 
   // ─── Stations et bus ───────────────────────────────────────
@@ -35,12 +34,20 @@ class AppState extends ChangeNotifier {
   Bus? busSuivi;
   double? busLatSuivi;
   double? busLngSuivi;
-  int tempsRestant = 0;
+  // FIX: tempsRestant en secondes pour un décompte précis
+  int tempsRestantSecondes = 0;
   Timer? _timerSuivi;
   Timer? _timerBus;
 
   // ─── Notifications ──────────────────────────────────────────
-  List<Map<String, String>> notifications = [];
+  List<Map<String, dynamic>> notifications = [];
+  int _notificationsLues = 0;
+
+  int get notificationsNonLues => (notifications.length - _notificationsLues)
+      .clamp(0, notifications.length);
+
+  // ─── Accesseur pratique (minutes) ──────────────────────────
+  int get tempsRestant => (tempsRestantSecondes / 60).ceil();
 
   // ───────────────────────────────────────────────────────────
   AppState() {
@@ -49,15 +56,10 @@ class AppState extends ChangeNotifier {
 
   // ─── Initialisation ────────────────────────────────────────
   Future<void> _init() async {
-    // Configure les notifications
     NotificationService.setCallback((titre, message) {
       ajouterNotification(titre, message);
     });
-
-    // Obtenir le GPS réel en premier
     await _chargerGPS();
-
-    // Puis charger les stations (triées par distance réelle)
     chargerStationsProches();
   }
 
@@ -67,7 +69,6 @@ class AppState extends ChangeNotifier {
     positionActuelle = 'Obtention du GPS...';
     notifyListeners();
 
-    // Démarre le suivi continu de position
     LocationService.demarrerSuivi((resultat) {
       latActuelle = resultat.latitude;
       lngActuelle = resultat.longitude;
@@ -75,7 +76,6 @@ class AppState extends ChangeNotifier {
 
       if (resultat.estReelle) {
         positionActuelle = 'Ma position (GPS actif)';
-        // Recalcule les distances des stations selon la vraie position
         _mettreAJourDistancesStations();
       } else {
         positionActuelle = 'Rabat, Avenue Mohammed V (défaut)';
@@ -83,7 +83,6 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     });
 
-    // Obtenir la position initiale
     final resultat = await LocationService.obtenirPosition();
     latActuelle = resultat.latitude;
     lngActuelle = resultat.longitude;
@@ -100,12 +99,12 @@ class AppState extends ChangeNotifier {
   void _mettreAJourDistancesStations() {
     if (stationsProches.isEmpty) return;
 
-    // Recalcule la distance réelle pour chaque station
-    // et retrie par distance
     final stationsMaj = stationsProches.map((s) {
       final distanceReelle = LocationService.calculerDistance(
-        latActuelle, lngActuelle,
-        s.latitude, s.longitude,
+        latActuelle,
+        lngActuelle,
+        s.latitude,
+        s.longitude,
       );
       return Station(
         id: s.id,
@@ -116,11 +115,8 @@ class AppState extends ChangeNotifier {
         lignes: s.lignes,
         busProchains: s.busProchains,
       );
-    }).toList();
-
-    // Trie par distance réelle
-    stationsMaj.sort((a, b) =>
-        a.distanceMetres.compareTo(b.distanceMetres));
+    }).toList()
+      ..sort((a, b) => a.distanceMetres.compareTo(b.distanceMetres));
 
     stationsProches = stationsMaj;
     notifyListeners();
@@ -133,14 +129,14 @@ class AppState extends ChangeNotifier {
 
     await Future.delayed(const Duration(milliseconds: 600));
 
-    // Récupère les stations et calcule la vraie distance
     final stations = DataService.getStationsProches();
 
-    // Calcule la distance réelle depuis la position GPS
     final stationsAvecDistance = stations.map((s) {
       final distanceReelle = LocationService.calculerDistance(
-        latActuelle, lngActuelle,
-        s.latitude, s.longitude,
+        latActuelle,
+        lngActuelle,
+        s.latitude,
+        s.longitude,
       );
       return Station(
         id: s.id,
@@ -151,11 +147,8 @@ class AppState extends ChangeNotifier {
         lignes: s.lignes,
         busProchains: s.busProchains,
       );
-    }).toList();
-
-    // Trie par distance croissante
-    stationsAvecDistance.sort((a, b) =>
-        a.distanceMetres.compareTo(b.distanceMetres));
+    }).toList()
+      ..sort((a, b) => a.distanceMetres.compareTo(b.distanceMetres));
 
     stationsProches = stationsAvecDistance;
     chargement = false;
@@ -167,6 +160,8 @@ class AppState extends ChangeNotifier {
     departRecherche = depart;
     destinationRecherche = destination;
     chargement = true;
+    trajetActuel = null;
+    comparaisons = [];
     notifyListeners();
 
     await Future.delayed(const Duration(milliseconds: 1000));
@@ -192,29 +187,38 @@ class AppState extends ChangeNotifier {
 
   // ─── Suivi en temps réel ────────────────────────────────────
   void commencerSuivi(Bus bus) {
+    // FIX: Arrêter tout suivi précédent proprement
+    arreterSuivi();
+
     busSuivi = bus;
     busLatSuivi = bus.latitude;
     busLngSuivi = bus.longitude;
-    tempsRestant = bus.tempsArrivee;
+    // FIX: Convertir les minutes en secondes pour un décompte précis
+    tempsRestantSecondes = bus.tempsArrivee * 60;
     notifyListeners();
 
     NotificationService.surveillerBus(bus);
 
-    _timerSuivi?.cancel();
-    _timerSuivi = Timer.periodic(const Duration(seconds: 60), (timer) {
-      if (tempsRestant > 0) {
-        tempsRestant--;
+    // FIX: Décrémenter chaque seconde (pas chaque minute)
+    _timerSuivi = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (tempsRestantSecondes > 0) {
+        tempsRestantSecondes--;
         notifyListeners();
       } else {
         timer.cancel();
       }
     });
 
-    // Simule le mouvement du bus vers l'arrêt
-    _timerBus?.cancel();
+    // Simule le mouvement du bus vers l'arrêt de l'utilisateur
     _timerBus = Timer.periodic(const Duration(seconds: 5), (_) {
       if (busSuivi != null) {
-        final pos = DataService.simulerPositionGPS(busSuivi!, tempsRestant * 10);
+        // FIX: Le bus se déplace vers la position de l'utilisateur
+        final pos = DataService.simulerPositionVersUtilisateur(
+          busSuivi!,
+          latActuelle,
+          lngActuelle,
+          tempsRestantSecondes,
+        );
         busLatSuivi = pos['lat'];
         busLngSuivi = pos['lng'];
         notifyListeners();
@@ -225,9 +229,12 @@ class AppState extends ChangeNotifier {
   void arreterSuivi() {
     _timerSuivi?.cancel();
     _timerBus?.cancel();
+    _timerSuivi = null;
+    _timerBus = null;
     busSuivi = null;
     busLatSuivi = null;
     busLngSuivi = null;
+    tempsRestantSecondes = 0;
     NotificationService.arreter();
     notifyListeners();
   }
@@ -238,14 +245,22 @@ class AppState extends ChangeNotifier {
     notifications.insert(0, {
       'titre': titre,
       'message': message,
-      'heure': '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      'heure':
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      'lue': false,
     });
     if (notifications.length > 20) notifications.removeLast();
     notifyListeners();
   }
 
+  void marquerNotificationsLues() {
+    _notificationsLues = notifications.length;
+    notifyListeners();
+  }
+
   void effacerNotifications() {
     notifications.clear();
+    _notificationsLues = 0;
     notifyListeners();
   }
 

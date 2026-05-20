@@ -10,13 +10,13 @@ class Bus {
   final int tempsArrivee; // en minutes
   final int capaciteMax;
   final int passagersActuels;
-  final String statut; // 'à l'heure', 'en retard', 'annulé'
+  final String statut; // 'À l'heure', 'En retard'
   final double latitude;
   final double longitude;
   final String direction;
   final List<String> arrets;
 
-  Bus({
+  const Bus({
     required this.id,
     required this.name,
     required this.ligne,
@@ -31,7 +31,8 @@ class Bus {
   });
 
   /// Calcule le taux de remplissage (0.0 à 1.0)
-  double get tauxRemplissage => passagersActuels / capaciteMax;
+  double get tauxRemplissage =>
+      capaciteMax > 0 ? (passagersActuels / capaciteMax).clamp(0.0, 1.0) : 0.0;
 
   /// Retourne le niveau de confort
   String get niveauConfort {
@@ -43,12 +44,7 @@ class Bus {
   }
 
   /// Score de recommandation (plus petit = meilleur)
-  double get score {
-    // Formule : temps × (1 + taux de remplissage)
-    // Un bus vide arrivant dans 7 min peut être meilleur
-    // qu'un bus plein arrivant dans 3 min
-    return tempsArrivee * (1 + tauxRemplissage);
-  }
+  double get score => tempsArrivee * (1 + tauxRemplissage);
 
   /// Retourne une copie du bus avec des valeurs mises à jour
   Bus copyWith({

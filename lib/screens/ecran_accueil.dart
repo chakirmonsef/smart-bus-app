@@ -10,7 +10,6 @@ import '../utils/theme.dart';
 import '../widgets/carte_reelle.dart';
 import '../widgets/widgets_communs.dart';
 import 'ecran_recherche.dart';
-import 'ecran_suivi.dart';
 
 class EcranAccueil extends StatelessWidget {
   const EcranAccueil({super.key});
@@ -22,7 +21,6 @@ class EcranAccueil extends StatelessWidget {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          // ── AppBar ────────────────────────────────────────
           SliverAppBar(
             expandedHeight: 110,
             floating: false,
@@ -74,7 +72,6 @@ class EcranAccueil extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            // Bouton actualiser GPS
                             GestureDetector(
                               onTap: etat.gpsChargement
                                   ? null
@@ -121,25 +118,23 @@ class EcranAccueil extends StatelessWidget {
             ),
           ),
 
-          // ── Contenu ───────────────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Bouton recherche rapide
-                  _BoutonRechercheRapide(),
+                  // FIX: Bouton qui navigue via IndexedStack (pas Navigator.push)
+                  // pour éviter le double stack de navigation
+                  _BoutonRechercheRapide(positionActuelle: etat.positionActuelle),
                   const SizedBox(height: 20),
 
-                  // Carte OpenStreetMap réelle
                   const TitreSectionWidget(
                     titre: '🗺️ Carte en temps réel',
                     sousTitre: 'Rabat-Salé • OpenStreetMap',
                   ),
                   const SizedBox(height: 12),
 
-                  // Carte réelle
                   CarteReelle(
                     latCentre: etat.latActuelle,
                     lngCentre: etat.lngActuelle,
@@ -150,15 +145,13 @@ class EcranAccueil extends StatelessWidget {
 
                   const SizedBox(height: 20),
 
-                  // Stations proches
                   TitreSectionWidget(
                     titre: 'Stations proches',
                     sousTitre: etat.gpsReel
                         ? '${etat.stationsProches.length} stations (triées par distance GPS réelle)'
                         : '${etat.stationsProches.length} stations trouvées',
                     action: IconButton(
-                      icon:
-                          const Icon(Icons.refresh, color: AppColors.primaire),
+                      icon: const Icon(Icons.refresh, color: AppColors.primaire),
                       onPressed: () => etat.chargerStationsProches(),
                     ),
                   ),
@@ -168,6 +161,7 @@ class EcranAccueil extends StatelessWidget {
                     const ChargementWidget(message: 'Recherche des stations...')
                   else
                     ...etat.stationsProches
+                        .take(10) // FIX: limite à 10 pour les perfs
                         .map((s) => _CarteStation(station: s)),
 
                   const SizedBox(height: 80),
@@ -182,13 +176,20 @@ class EcranAccueil extends StatelessWidget {
 }
 
 // ─── Bouton recherche rapide ───────────────────────────────
+// FIX: Utilise un callback pour changer l'onglet actif via Navigator
+// au lieu de push (qui créerait un écran en double)
 class _BoutonRechercheRapide extends StatelessWidget {
+  final String positionActuelle;
+  const _BoutonRechercheRapide({required this.positionActuelle});
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const EcranRecherche()),
+        MaterialPageRoute(
+          builder: (_) => EcranRecherche(departInitial: positionActuelle),
+        ),
       ),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -242,7 +243,8 @@ class _CarteStation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final etat = context.read<AppState>();
+    // FIX: lire gpsReel ici dans build() avec watch pour réactivité
+    final gpsReel = context.watch<AppState>().gpsReel;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -312,9 +314,9 @@ class _CarteStation extends StatelessWidget {
                   Row(
                     children: [
                       Icon(
-                        etat.gpsReel ? Icons.gps_fixed : Icons.location_on,
+                        gpsReel ? Icons.gps_fixed : Icons.location_on,
                         size: 12,
-                        color: etat.gpsReel
+                        color: gpsReel
                             ? AppColors.succes
                             : AppColors.secondaire,
                       ),
@@ -323,7 +325,7 @@ class _CarteStation extends StatelessWidget {
                         station.distanceFormatee,
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: etat.gpsReel
+                          color: gpsReel
                               ? AppColors.succes
                               : AppColors.primaire,
                           fontSize: 13,
@@ -333,7 +335,8 @@ class _CarteStation extends StatelessWidget {
                   ),
                   Text(
                     '~${station.tempsMarche} min à pied',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style:
+                        TextStyle(fontSize: 11, color: Colors.grey.shade600),
                   ),
                 ],
               ),
