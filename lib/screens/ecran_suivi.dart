@@ -10,6 +10,7 @@ import '../services/app_state.dart';
 import '../models/bus.dart';
 import '../utils/theme.dart';
 import '../widgets/widgets_communs.dart';
+import '../utils/validators.dart';
 
 class EcranSuivi extends StatelessWidget {
   const EcranSuivi({super.key});
@@ -115,14 +116,21 @@ class EcranSuivi extends StatelessWidget {
                 titre: '🗺️ Carte temps réel — OpenStreetMap'),
             const SizedBox(height: 12),
 
-            _CarteTrackingReelle(
-              userLat: etat.latActuelle,
-              userLng: etat.lngActuelle,
-              busLat: etat.busLatSuivi ?? bus.latitude,
-              busLng: etat.busLngSuivi ?? bus.longitude,
-              bus: bus,
-              gpsReel: etat.gpsReel,
-            ),
+            // BUG FIX #1 & #3 : Utiliser des coords validées pour la carte.
+            // Si busLatSuivi/busLngSuivi sont null ou hors zone → position initiale du bus.
+            Builder(builder: (context) {
+              final rawLat = etat.busLatSuivi ?? bus.latitude;
+              final rawLng = etat.busLngSuivi ?? bus.longitude;
+              final coords = GeoValidator.validerOuCorrect(rawLat, rawLng);
+              return _CarteTrackingReelle(
+                userLat: etat.latActuelle,
+                userLng: etat.lngActuelle,
+                busLat: coords.lat,
+                busLng: coords.lng,
+                bus: bus,
+                gpsReel: etat.gpsReel,
+              );
+            }),
 
             const SizedBox(height: 20),
 

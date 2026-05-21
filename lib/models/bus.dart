@@ -52,6 +52,7 @@ class Bus {
     int? passagersActuels,
     double? latitude,
     double? longitude,
+    String? direction,
   }) {
     return Bus(
       id: id,
@@ -63,7 +64,7 @@ class Bus {
       statut: statut,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
-      direction: direction,
+      direction: direction ?? this.direction,
       arrets: arrets,
     );
   }

@@ -5,6 +5,7 @@
 import 'dart:math';
 import '../models/bus.dart';
 import '../models/station.dart';
+import '../utils/validators.dart';
 
 /// Service qui fournit les données des stations et bus
 /// Stations réelles de Rabat-Salé (STAREO / ALSA)
@@ -1250,8 +1251,12 @@ class DataService {
                   ((c['passagers'] as int) + _random.nextInt(5) - 2)
                       .clamp(0, c['cap'] as int),
               statut: _random.nextDouble() > 0.15 ? 'À l\'heure' : 'En retard',
-              latitude: 34.0209 + (_random.nextDouble() - 0.5) * 0.04,
-              longitude: -6.8343 + (_random.nextDouble() - 0.5) * 0.04,
+              // BUG FIX #1 : position GPS validée dans la zone Rabat-Salé
+              // Le bruit est réduit à ±0.01° (~1km) et clampé dans les bornes
+              latitude: GeoValidator.clampLat(
+                  34.0209 + (_random.nextDouble() - 0.5) * 0.02),
+              longitude: GeoValidator.clampLng(
+                  -6.8343 + (_random.nextDouble() - 0.5) * 0.02),
               direction: _getDirection(c['ligne']),
               arrets: _getArrets(c['ligne']),
             ))
@@ -1464,6 +1469,35 @@ class DataService {
       'LR': ['Départ', 'Arrêt 1', 'Centre', 'Terminus'],
     };
     return arrets[ligne] ?? ['Départ', 'Arrêt 1', 'Arrêt 2', 'Terminus'];
+  }
+
+  // ─── BUG FIX #2 : Filtrage strict par ligne ──────────────────
+  /// Retourne uniquement les bus appartenant à la ligne spécifiée.
+  /// La comparaison est normalisée : "Bus 9" == "L9" == "9"
+  static List<Bus> filtrerParLigne(List<Bus> bus, String ligneActive) {
+    if (ligneActive.isEmpty) return bus;
+    return bus
+        .where((b) =>
+            LigneValidator.appartientALigne(b.ligne, ligneActive) ||
+            LigneValidator.appartientALigne(b.name, ligneActive))
+        .toList();
+  }
+
+  // ─── BUG FIX #4 : Validation complète d'un bus ───────────────
+  /// Retourne true si le bus a des données cohérentes
+  static bool estBusValide(Bus bus, {String? ligneAttendue}) {
+    // Vérif coordonnées
+    if (!GeoValidator.estValide(bus.latitude, bus.longitude)) return false;
+    // Vérif ligne si filtre actif
+    if (ligneAttendue != null && ligneAttendue.isNotEmpty) {
+      if (!LigneValidator.appartientALigne(bus.ligne, ligneAttendue) &&
+          !LigneValidator.appartientALigne(bus.name, ligneAttendue)) {
+        return false;
+      }
+    }
+    // Vérif données de base
+    if (bus.id.isEmpty || bus.tempsArrivee < 0) return false;
+    return true;
   }
 
   /// Simule une mise à jour GPS du bus (mouvement simulé)

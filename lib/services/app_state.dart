@@ -11,6 +11,7 @@ import 'data_service.dart';
 import 'intelligence_service.dart';
 import 'notification_service.dart';
 import 'location_service.dart';
+import '../utils/validators.dart';
 
 class AppState extends ChangeNotifier {
   // ─── Position GPS ───────────────────────────────────────────
@@ -70,6 +71,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     LocationService.demarrerSuivi((resultat) {
+      // BUG FIX #1 : Valider que la position GPS réelle est dans la zone
+      if (resultat.estReelle &&
+          !GeoValidator.estValide(resultat.latitude, resultat.longitude)) {
+        // Position GPS aberrante (hors zone Rabat-Salé) → ignorer
+        return;
+      }
       latActuelle = resultat.latitude;
       lngActuelle = resultat.longitude;
       gpsReel = resultat.estReelle;
@@ -155,8 +162,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ─── Compteur de requête pour éviter les race conditions ───
+  int _rechercheToken = 0;
+
   // ─── Recherche de trajet ────────────────────────────────────
   Future<void> rechercherTrajet(String depart, String destination) async {
+    // BUG FIX #3 : Token unique par requête → ignore les réponses obsolètes
+    final token = ++_rechercheToken;
+
     departRecherche = depart;
     destinationRecherche = destination;
     chargement = true;
@@ -165,6 +178,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     await Future.delayed(const Duration(milliseconds: 1000));
+
+    // Si une nouvelle recherche a été lancée entre-temps → abandonner
+    if (token != _rechercheToken) return;
 
     if (stationsProches.isNotEmpty) {
       final station = stationsProches.first;
@@ -181,25 +197,49 @@ class AppState extends ChangeNotifier {
       }
     }
 
+    // Dernière vérif avant d'écrire l'état
+    if (token != _rechercheToken) return;
+
     chargement = false;
     notifyListeners();
   }
 
   // ─── Suivi en temps réel ────────────────────────────────────
   void commencerSuivi(Bus bus) {
-    // FIX: Arrêter tout suivi précédent proprement
-    arreterSuivi();
+    _timerSuivi?.cancel();
+    _timerBus?.cancel();
+    _timerSuivi = null;
+    _timerBus = null;
+    NotificationService.arreter();
 
-    busSuivi = bus;
-    busLatSuivi = bus.latitude;
-    busLngSuivi = bus.longitude;
-    // FIX: Convertir les minutes en secondes pour un décompte précis
-    tempsRestantSecondes = bus.tempsArrivee * 60;
+    // BUG FIX coords GPS
+    final coordsValidees =
+        GeoValidator.validerOuCorrect(bus.latitude, bus.longitude);
+
+    // FIX DIRECTION : remplacer la direction générique par la vraie destination
+    // choisie par l'utilisateur dans la recherche
+    final String directionReelle;
+    if (destinationRecherche != null && destinationRecherche!.isNotEmpty) {
+      directionReelle = 'Vers $destinationRecherche';
+    } else {
+      directionReelle = bus.direction; // fallback si pas de recherche active
+    }
+
+    final busValide = bus.copyWith(
+      latitude: coordsValidees.lat,
+      longitude: coordsValidees.lng,
+      direction: directionReelle,
+    );
+
+    busSuivi = busValide;
+    busLatSuivi = coordsValidees.lat;
+    busLngSuivi = coordsValidees.lng;
+    tempsRestantSecondes = busValide.tempsArrivee * 60;
     notifyListeners();
 
-    NotificationService.surveillerBus(bus);
+    NotificationService.surveillerBus(busValide);
 
-    // FIX: Décrémenter chaque seconde (pas chaque minute)
+    // Décrémenter chaque seconde
     _timerSuivi = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (tempsRestantSecondes > 0) {
         tempsRestantSecondes--;
@@ -209,20 +249,28 @@ class AppState extends ChangeNotifier {
       }
     });
 
-    // Simule le mouvement du bus vers l'arrêt de l'utilisateur
+    // BUG FIX #3 : Simuler le mouvement UNIQUEMENT si le bus suivi est non-null
+    // et que les coordonnées résultantes sont dans la zone valide
     _timerBus = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (busSuivi != null) {
-        // FIX: Le bus se déplace vers la position de l'utilisateur
-        final pos = DataService.simulerPositionVersUtilisateur(
-          busSuivi!,
-          latActuelle,
-          lngActuelle,
-          tempsRestantSecondes,
-        );
-        busLatSuivi = pos['lat'];
-        busLngSuivi = pos['lng'];
-        notifyListeners();
-      }
+      final busActuel = busSuivi;
+      if (busActuel == null) return; // Guard: suivi arrêté entre deux ticks
+
+      final pos = DataService.simulerPositionVersUtilisateur(
+        busActuel,
+        latActuelle,
+        lngActuelle,
+        tempsRestantSecondes,
+      );
+
+      final lat = pos['lat'] ?? busActuel.latitude;
+      final lng = pos['lng'] ?? busActuel.longitude;
+
+      // BUG FIX #1 : Ignorer toute position simulée hors zone
+      if (!GeoValidator.estValide(lat, lng)) return;
+
+      busLatSuivi = lat;
+      busLngSuivi = lng;
+      notifyListeners();
     });
   }
 
@@ -231,6 +279,7 @@ class AppState extends ChangeNotifier {
     _timerBus?.cancel();
     _timerSuivi = null;
     _timerBus = null;
+    // BUG FIX #3 : Reset atomique de TOUT l'état suivi en une seule notif
     busSuivi = null;
     busLatSuivi = null;
     busLngSuivi = null;

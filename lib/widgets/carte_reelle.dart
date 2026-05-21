@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/bus.dart';
 import '../models/station.dart';
 import '../utils/theme.dart';
+import '../utils/validators.dart';
 
 class CarteReelle extends StatefulWidget {
   final double latCentre;
@@ -64,14 +65,16 @@ class _CarteReelleState extends State<CarteReelle> {
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: widget.gpsReel
                       ? AppColors.succes.withOpacity(0.15)
                       : AppColors.attention.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: widget.gpsReel ? AppColors.succes : AppColors.attention,
+                    color:
+                        widget.gpsReel ? AppColors.succes : AppColors.attention,
                   ),
                 ),
                 child: Row(
@@ -80,15 +83,21 @@ class _CarteReelleState extends State<CarteReelle> {
                     Icon(
                       widget.gpsReel ? Icons.gps_fixed : Icons.gps_not_fixed,
                       size: 14,
-                      color: widget.gpsReel ? AppColors.succes : AppColors.attention,
+                      color: widget.gpsReel
+                          ? AppColors.succes
+                          : AppColors.attention,
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      widget.gpsReel ? 'GPS réel actif' : 'Position par défaut (Rabat)',
+                      widget.gpsReel
+                          ? 'GPS réel actif'
+                          : 'Position par défaut (Rabat)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: widget.gpsReel ? AppColors.succes : AppColors.attention,
+                        color: widget.gpsReel
+                            ? AppColors.succes
+                            : AppColors.attention,
                       ),
                     ),
                   ],
@@ -102,16 +111,20 @@ class _CarteReelleState extends State<CarteReelle> {
                   14.5,
                 ),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.primaire.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.my_location, size: 14, color: AppColors.primaire),
+                      Icon(Icons.my_location,
+                          size: 14, color: AppColors.primaire),
                       SizedBox(width: 4),
-                      Text('Recentrer', style: TextStyle(fontSize: 11, color: AppColors.primaire)),
+                      Text('Recentrer',
+                          style: TextStyle(
+                              fontSize: 11, color: AppColors.primaire)),
                     ],
                   ),
                 ),
@@ -135,14 +148,14 @@ class _CarteReelleState extends State<CarteReelle> {
                 onTap: (_, __) => setState(() => _stationSelectionnee = null),
               ),
               children: [
-
                 // ── Tuiles OpenStreetMap (100% gratuit) ─────
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.smartbus.rabat',
                   maxZoom: 19,
                   // Tuile de fallback si pas de connexion
-                  fallbackUrl: 'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  fallbackUrl:
+                      'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
                 ),
 
                 // ── Cercle de rayon autour de l'utilisateur ─
@@ -161,22 +174,35 @@ class _CarteReelleState extends State<CarteReelle> {
 
                 // ── Marqueurs des stations ───────────────────
                 MarkerLayer(
-                  markers: widget.stations.map((s) => Marker(
-                    point: LatLng(s.latitude, s.longitude),
-                    width: 44,
-                    height: 44,
-                    child: GestureDetector(
-                      onTap: () => setState(() => _stationSelectionnee = s),
-                      child: _MarqueurStation(
-                        station: s,
-                        estSelectionnee: _stationSelectionnee?.id == s.id,
-                      ),
-                    ),
-                  )).toList(),
+                  markers: widget.stations
+                      // BUG FIX #1 : ignorer les stations hors zone
+                      .where((s) =>
+                          GeoValidator.estValide(s.latitude, s.longitude))
+                      .map((s) => Marker(
+                            point: LatLng(s.latitude, s.longitude),
+                            width: 44,
+                            height: 44,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setState(() => _stationSelectionnee = s),
+                              child: _MarqueurStation(
+                                station: s,
+                                estSelectionnee:
+                                    _stationSelectionnee?.id == s.id,
+                              ),
+                            ),
+                          ))
+                      .toList(),
                 ),
 
                 // ── Bus suivi (position LIVE) ────────────────
-                if (widget.busSuivi != null)
+                // BUG FIX #1 : Vérifier que les coords du bus sont valides
+                // avant de placer le marqueur (évite mer / positions impossibles)
+                if (widget.busSuivi != null &&
+                    GeoValidator.estValide(
+                      widget.busSuivi!.latitude,
+                      widget.busSuivi!.longitude,
+                    ))
                   MarkerLayer(
                     markers: [
                       Marker(
@@ -244,7 +270,8 @@ class _CarteReelleState extends State<CarteReelle> {
                     color: AppColors.primaire,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.directions_bus, color: Colors.white, size: 20),
+                  child: const Icon(Icons.directions_bus,
+                      color: Colors.white, size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -261,7 +288,8 @@ class _CarteReelleState extends State<CarteReelle> {
                       ),
                       Text(
                         '${_stationSelectionnee!.lignes.join(", ")} · ${_stationSelectionnee!.distanceFormatee}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600),
                       ),
                     ],
                   ),
@@ -353,7 +381,8 @@ class _MarqueurStation extends StatelessWidget {
           ),
         ],
       ),
-      child: const Icon(Icons.directions_bus_filled, color: Colors.white, size: 22),
+      child: const Icon(Icons.directions_bus_filled,
+          color: Colors.white, size: 22),
     );
   }
 }
@@ -420,7 +449,10 @@ class _MarqueurBusLive extends StatelessWidget {
             ),
             child: const Text(
               'LIVE',
-              style: TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 7,
+                  fontWeight: FontWeight.bold),
             ),
           ),
         ),

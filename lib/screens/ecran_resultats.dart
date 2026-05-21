@@ -5,9 +5,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/app_state.dart';
+import '../services/data_service.dart';
 import '../models/bus.dart';
 import '../models/trajet.dart';
 import '../utils/theme.dart';
+import '../utils/validators.dart';
 import '../widgets/widgets_communs.dart';
 import 'ecran_suivi.dart';
 
@@ -51,8 +53,7 @@ class EcranResultats extends StatelessWidget {
               const SizedBox(height: 16),
               const Text(
                 'Aucun trajet trouvé',
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
@@ -105,9 +106,14 @@ class EcranResultats extends StatelessWidget {
               sousTitre: 'Analyse temps / confort',
             ),
             const SizedBox(height: 12),
-            ...etat.comparaisons.map(
-              (c) => _CarteComparaison(comparaison: c),
-            ),
+            // BUG FIX #2 : Filtrer les comparaisons pour n'afficher que
+            // les bus de la même ligne que le bus recommandé
+            ...etat.comparaisons
+                .where((c) => DataService.estBusValide(c.bus,
+                    ligneAttendue: trajet.busRecommande.ligne))
+                .map(
+                  (c) => _CarteComparaison(comparaison: c),
+                ),
 
             const SizedBox(height: 20),
 
@@ -284,8 +290,7 @@ class _CarteRecommandation extends StatelessWidget {
               color: AppColors.accent,
               borderRadius: BorderRadius.circular(12),
             ),
-            child:
-                const Icon(Icons.psychology, color: Colors.white, size: 28),
+            child: const Icon(Icons.psychology, color: Colors.white, size: 28),
           ),
           const SizedBox(width: 12),
           Expanded(
