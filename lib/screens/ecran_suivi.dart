@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:latlong2/latlong.dart';
 import '../services/app_state.dart';
 import '../models/bus.dart';
@@ -78,8 +79,8 @@ class EcranSuivi extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: AppColors.danger,
                     borderRadius: BorderRadius.circular(20),
@@ -103,8 +104,7 @@ class EcranSuivi extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Données mises à jour automatiquement',
-                    style: TextStyle(
-                        fontSize: 12, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                   ),
                 ),
               ],
@@ -238,18 +238,15 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       : AppColors.attention.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: widget.gpsReel
-                        ? AppColors.succes
-                        : AppColors.attention,
+                    color:
+                        widget.gpsReel ? AppColors.succes : AppColors.attention,
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      widget.gpsReel
-                          ? Icons.gps_fixed
-                          : Icons.gps_not_fixed,
+                      widget.gpsReel ? Icons.gps_fixed : Icons.gps_not_fixed,
                       size: 13,
                       color: widget.gpsReel
                           ? AppColors.succes
@@ -277,8 +274,8 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       LatLng(widget.busLat, widget.busLng), 15.0);
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.accent.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(20),
@@ -305,8 +302,8 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       LatLng(widget.userLat, widget.userLng), 15.0);
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.primaire.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -326,7 +323,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
             ],
           ),
         ),
-
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
@@ -355,6 +351,7 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                       maxZoom: 19,
                       fallbackUrl:
                           'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      tileProvider: CancellableNetworkTileProvider(),
                     ),
                     PolylineLayer(
                       polylines: [
@@ -376,8 +373,7 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
                           radius: 150,
                           color: AppColors.secondaire
                               .withOpacity(0.08 * _pulseAnim.value),
-                          borderColor:
-                              AppColors.secondaire.withOpacity(0.3),
+                          borderColor: AppColors.secondaire.withOpacity(0.3),
                           borderStrokeWidth: 1,
                           useRadiusInMeter: true,
                         ),
@@ -421,7 +417,6 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
             ),
           ),
         ),
-
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Row(
@@ -449,8 +444,7 @@ class _CarteTrackingReelleState extends State<_CarteTrackingReelle>
 class _MarqueurUtilisateurSuivi extends StatelessWidget {
   final bool gpsReel;
   final double pulse;
-  const _MarqueurUtilisateurSuivi(
-      {required this.gpsReel, required this.pulse});
+  const _MarqueurUtilisateurSuivi({required this.gpsReel, required this.pulse});
 
   @override
   Widget build(BuildContext context) {
@@ -542,8 +536,7 @@ class _MarqueurBusLiveSuivi extends StatelessWidget {
           top: 6,
           right: 6,
           child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
               color: AppColors.danger,
               borderRadius: BorderRadius.circular(6),
@@ -686,9 +679,7 @@ class _CompteurArrivee extends StatelessWidget {
           Text(
             message,
             style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.bold),
+                color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ],
       ),
@@ -775,8 +766,7 @@ class _LignInfo extends StatelessWidget {
           Flexible(
             child: Text(
               valeur,
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold, fontSize: 14),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               textAlign: TextAlign.end,
             ),
           ),
@@ -828,12 +818,10 @@ class _ProchainArrets extends StatelessWidget {
                 title: Text(
                   arret,
                   style: TextStyle(
-                    fontWeight: estProchain
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                    color: estProchain
-                        ? AppColors.primaire
-                        : Colors.grey.shade700,
+                    fontWeight:
+                        estProchain ? FontWeight.bold : FontWeight.normal,
+                    color:
+                        estProchain ? AppColors.primaire : Colors.grey.shade700,
                   ),
                 ),
                 trailing: estProchain

@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/bus.dart';
 import '../models/station.dart';
@@ -153,9 +154,10 @@ class _CarteReelleState extends State<CarteReelle> {
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.smartbus.rabat',
                   maxZoom: 19,
-                  // Tuile de fallback si pas de connexion
                   fallbackUrl:
                       'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  // Annule les requêtes de tuiles hors-écran → meilleure perf web
+                  tileProvider: CancellableNetworkTileProvider(),
                 ),
 
                 // ── Cercle de rayon autour de l'utilisateur ─
